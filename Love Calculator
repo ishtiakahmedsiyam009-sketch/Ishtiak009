@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Love Calculator</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Inter font -->
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7f7f7;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+        .card {
+            background-color: white;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+            border-radius: 1.5rem;
+            padding: 2rem;
+            width: 100%;
+            max-width: 420px;
+            transition: all 0.3s ease;
+        }
+        .button-pulse {
+            transition: all 0.2s;
+        }
+        .button-pulse:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 10px rgba(255, 51, 102, 0.4);
+        }
+    </style>
+</head>
+<body>
+
+    <div id="app-container" class="card">
+        <!-- Message Box Container (Custom modal instead of alert) -->
+        <div id="message-box" class="hidden fixed top-0 left-0 w-full h-full bg-gray-900 bg-opacity-70 z-50 flex justify-center items-center">
+            <div class="bg-white p-8 rounded-xl shadow-2xl max-w-sm w-full text-center">
+                <p id="message-text" class="text-lg font-semibold mb-6"></p>
+                <button onclick="document.getElementById('message-box').classList.add('hidden')" class="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition">Close</button>
+            </div>
+        </div>
+
+        <!-- Authentication Form -->
+        <div id="login-panel">
+            <h1 class="text-3xl font-bold text-center text-gray-800 mb-6">Login</h1>
+            <p class="text-sm text-center text-gray-500 mb-6">
+                Authorized users: Ishtiak, Arman, Nahin, Aopy
+            </p>
+            <form id="login-form" class="space-y-4">
+                <div>
+                    <label for="username" class="block text-sm font-medium text-gray-700">Username</label>
+                    <input type="text" id="username" name="username" required
+                           class="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-lg shadow-sm focus:ring-pink-500 focus:border-pink-500">
+                </div>
+                <div>
+                    <label for="password" class="block text-sm font-medium text-gray-700">Password</label>
+                    <input type="password" id="password" name="password" required
+                           class="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-lg shadow-sm focus:ring-pink-500 focus:border-pink-500">
+                </div>
+                <button type="submit"
+                        class="button-pulse w-full bg-pink-600 text-white py-2 rounded-lg font-semibold shadow-md hover:bg-pink-700 transition">
+                    Log In
+                </button>
+            </form>
+            <p id="login-error" class="mt-4 text-red-500 text-center text-sm hidden">Invalid username or password.</p>
+        </div>
+
+        <!-- Love Calculator Application -->
+        <div id="main-app" class="hidden text-center">
+            <h1 class="text-4xl font-extrabold text-pink-600 mb-2">Welcome Sir!</h1>
+            <p id="user-greeting" class="text-lg text-gray-700 mb-6">Hello, <span id="current-user" class="font-semibold"></span>.</p>
+
+            <!-- Partner Name Input -->
+            <div class="space-y-4 mb-6">
+                <input type="text" id="partner-name" placeholder="Enter Partner's Name" required
+                       class="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-lg shadow-sm focus:ring-red-500 focus:border-red-500">
+            </div>
+
+            <div class="bg-red-50 p-6 rounded-xl border border-red-200 mb-6">
+                <!-- Display name pair here -->
+                <p class="text-xl font-medium text-gray-800 mb-4">Love Percentage for <span id="name-pair" class="font-semibold text-red-500">You & Your Partner</span>:</p>
+                <div class="flex justify-center items-center h-24">
+                    <!-- love-result will hold the percentage OR the "playboy" message -->
+                    <p id="love-result" class="text-6xl font-black text-red-600 transition-all duration-500 ease-out">??</p>
+                    <p id="percentage-sign" class="text-4xl font-black text-red-600 ml-2">%</p>
+                </div>
+            </div>
+
+            <!-- Calculation and Refresh Buttons -->
+            <div class="flex space-x-3">
+                <button id="calculate-button"
+                        class="button-pulse w-1/2 bg-red-600 text-white py-3 rounded-lg font-bold shadow-lg hover:bg-red-700 transition text-lg">
+                    Calculate My Love
+                </button>
+                <button id="refresh-button"
+                        class="button-pulse w-1/2 bg-gray-500 text-white py-3 rounded-lg font-bold shadow-lg hover:bg-gray-600 transition text-lg">
+                    Refresh / Start New
+                </button>
+            </div>
+
+            <p id="last-update" class="text-sm text-gray-500 mt-4">Last calculation: Never</p>
+        </div>
+    </div>
+
+    <!-- Firebase SDKs -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        // import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js"; // Not used to avoid clutter
+
+        // Global variables provided by the environment
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        let db, auth;
+        let userId = null;
+        let authorizedUsername = null; // Store the validated username
+
+        // --- Utility Functions ---
+
+        /** Shows a custom modal message instead of alert() */
+        function showMessage(text) {
+            const messageBox = document.getElementById('message-box');
+            document.getElementById('message-text').textContent = text;
+            messageBox.classList.remove('hidden');
+        }
+
+        /** Formats a timestamp into a readable string */
+        function formatTimestamp(timestamp) {
+            if (!timestamp) return 'Never';
+            // Handles both Firestore Timestamp objects (with toDate) and plain Date objects
+            const date = timestamp.toDate ? timestamp.toDate() : new Date(timestamp);
+            return date.toLocaleString();
+        }
+        
+        /** Reloads the entire page to allow a new login/calculation session */
+        function handleRefresh() {
+            window.location.reload();
+        }
+
+        // --- Love Calculator Logic ---
+
+        function calculateLove() {
+            // Generates a new random number between 1 and 100 every time, as requested
+            return Math.floor(Math.random() * 100) + 1;
+        }
+        
+        /**
+         * Disables the calculation button to enforce the "calculate once per session" rule.
+         * @param {HTMLElement} button The calculate button element.
+         */
+        function disableCalculateButton(button) {
+            button.disabled = true;
+            button.classList.remove('hover:bg-red-700');
+            button.classList.add('opacity-50', 'cursor-not-allowed');
+        }
+
+
+        async function handleCalculateLove() {
+            if (!userId) {
+                showMessage("Authentication failed. Please refresh the page.");
+                return;
+            }
+
+            const calculateButton = document.getElementById('calculate-button');
+            const partnerNameInput = document.getElementById('partner-name');
+            const resultElement = document.getElementById('love-result');
+            const percentageSign = document.getElementById('percentage-sign');
+            
+            // Check if calculation has already been performed in this session
+            if (calculateButton.disabled) {
+                showMessage("You can only calculate once per session. Please use the 'Refresh / Start New' button to begin another calculation.");
+                return;
+            }
+
+            const partnerName = partnerNameInput.value.trim();
+
+            if (!partnerName) {
+                showMessage("Please enter your partner's name to calculate the love percentage.");
+                partnerNameInput.focus();
+                return;
+            }
+
+            // Update the display names (Default structure)
+            document.getElementById('name-pair').textContent = `${authorizedUsername} & ${partnerName}`;
+            
+            let finalResult;
+            let percentageToSave;
+            let messageToSave = null; // Used to store special messages for persistence
+
+            const specialPartnerNahin = "Nahin";
+            const specialPartnerIshtiak = "Ishtiak";
+            
+            // Reset to standard appearance before calculation
+            resultElement.classList.remove('text-xl', 'font-medium', 'leading-relaxed', 'text-green-600', 'text-indigo-600');
+            resultElement.classList.add('text-6xl', 'text-red-600');
+            percentageSign.classList.remove('hidden');
+            
+            const lowerPartnerName = partnerName.toLowerCase();
+            const lowerAuthUsername = authorizedUsername.toLowerCase();
+            const friendNames = ["nahin", "arman"];
+            
+            let isSpecialConditionMet = false;
+
+            // --- Condition 1: Nahin and Arman = Gay Check (Takes precedence) ---
+            // Sort the two names to check the pair regardless of order
+            const sortedPair = [lowerAuthUsername, lowerPartnerName].sort().join('');
+            // The sorted combination of "arman" and "nahin" is always "armannahin"
+            if (sortedPair === 'armannahin') {
+                isSpecialConditionMet = true;
+                messageToSave = "Are you Gay?"; // Updated message as requested
+                percentageToSave = null; 
+                finalResult = messageToSave;
+
+                // Set custom styling for the message (Warning/Red style text, no percentage sign)
+                resultElement.classList.remove('text-6xl', 'text-red-600');
+                resultElement.classList.add('text-xl', 'font-medium', 'text-red-600', 'leading-relaxed');
+                percentageSign.classList.add('hidden');
+            }
+
+
+            // --- Condition 2: Ishtiak and Friend (General Friendship - only checks Ishtiak with Nahin/Arman) ---
+            if (!isSpecialConditionMet) {
+                // Check 2a: Ishtiak is the user, partner is Nahin or Arman
+                const isIshtiakCheckingFriends = lowerAuthUsername === 'ishtiak' && friendNames.includes(lowerPartnerName);
+                // Check 2b: Nahin or Arman is the user, partner is Ishtiak
+                const isFriendCheckingIshtiak = friendNames.includes(lowerAuthUsername) && lowerPartnerName === 'ishtiak';
+
+                if (isIshtiakCheckingFriends || isFriendCheckingIshtiak) {
+                    isSpecialConditionMet = true;
+                    messageToSave = "They are very good friends";
+                    percentageToSave = null; // Use null for non-percentage result
+                    finalResult = messageToSave;
+
+                    // Set custom styling for the friendship message (indigo/blue)
+                    resultElement.classList.remove('text-6xl', 'text-red-600');
+                    resultElement.classList.add('text-xl', 'font-medium', 'text-indigo-600', 'leading-relaxed');
+                    percentageSign.classList.add('hidden');
+                }
+            }
+
+
+            // --- Condition 3: Partner is Nahin (Playboy, only if NOT covered by prior rules) ---
+            if (!isSpecialConditionMet && lowerPartnerName === specialPartnerNahin.toLowerCase()) {
+                isSpecialConditionMet = true;
+                messageToSave = "Sorry, Nahin is a Playboy";
+                percentageToSave = 0; 
+                finalResult = messageToSave;
+                
+                // Set custom styling for the message
+                resultElement.classList.remove('text-6xl');
+                resultElement.classList.add('text-xl', 'font-medium', 'text-red-600', 'leading-relaxed');
+                percentageSign.classList.add('hidden');
+            }
+
+            // --- Condition 4: Partner is Ishtiak (Loyal, only if NOT covered by prior rules) ---
+            if (!isSpecialConditionMet && lowerPartnerName === specialPartnerIshtiak.toLowerCase()) {
+                isSpecialConditionMet = true;
+                messageToSave = "Ishtiak is loyal";
+                percentageToSave = 100;
+                finalResult = 100;
+                
+                // Set custom color for 100% loyalty
+                resultElement.classList.remove('text-red-600');
+                resultElement.classList.add('text-green-600');
+            }
+
+            // --- Default: Random Calculation ---
+            if (!isSpecialConditionMet) {
+                percentageToSave = calculateLove();
+                finalResult = percentageToSave;
+            }
+            
+            resultElement.textContent = finalResult;
+
+            // Animate the result display
+            if (percentageSign.classList.contains('hidden')) {
+                 // For text message, just update instantly
+            } else {
+                resultElement.classList.add('text-7xl');
+                setTimeout(() => {
+                    resultElement.classList.remove('text-7xl');
+                }, 300);
+            }
+
+
+            // --- Enforce "Calculate Once" rule for this session ---
+            disableCalculateButton(calculateButton);
+
+            // Update Firestore with the new data
+            try {
+                const docRef = doc(db, 'artifacts', appId, 'users', userId, 'love_data', 'status');
+                
+                await setDoc(docRef, {
+                    lastCalculation: new Date(),
+                    calculatedByUsername: authorizedUsername,
+                    calculatedForPartner: partnerName,
+                    lastPercentage: percentageToSave, // Store the number or null
+                    specialMessage: messageToSave // Store the special message (or null)
+                }, { merge: true });
+                console.log("Love calculation recorded.");
+            } catch (e) {
+                console.error("Error saving love data: ", e);
+                showMessage("Failed to save calculation data.");
+            }
+        }
+
+        // --- Firestore Data Listener ---
+
+        function setupLoveDataListener() {
+            if (!db || !userId) return;
+
+            const docRef = doc(db, 'artifacts', appId, 'users', userId, 'love_data', 'status');
+            const namePairElement = document.getElementById('name-pair');
+            const loveResultElement = document.getElementById('love-result');
+            const percentageSign = document.getElementById('percentage-sign');
+
+            onSnapshot(docRef, (doc) => {
+                const lastUpdateElement = document.getElementById('last-update');
+                const partnerNameInput = document.getElementById('partner-name');
+
+                if (doc.exists()) {
+                    const data = doc.data();
+                    const timestamp = data.lastCalculation;
+                    const savedPercentage = data.lastPercentage; // Can be number or null
+                    const savedPartner = data.calculatedForPartner || '';
+                    const specialMessage = data.specialMessage; // Retrieve the special message
+
+                    partnerNameInput.value = savedPartner;
+                    
+                    // Reset to default appearance
+                    loveResultElement.classList.remove('text-xl', 'font-medium', 'leading-relaxed', 'text-green-600', 'text-indigo-600');
+                    loveResultElement.classList.add('text-6xl', 'text-red-600');
+                    percentageSign.classList.remove('hidden');
+
+                    // 1. Check for special message
+                    if (specialMessage) {
+                        const isFriendship = specialMessage.includes('good friends');
+                        const isPlayboy = specialMessage.includes('Playboy');
+                        const isLoyal = specialMessage.includes('loyal');
+                        // Checking for 'Gay' status
+                        const isGayCheck = specialMessage.includes('Gay?'); 
+                        
+                        if (isPlayboy || isGayCheck) {
+                            // Nahin Playboy or Nahin/Arman Gay Check (both use red text, no percentage)
+                            loveResultElement.textContent = specialMessage;
+                            loveResultElement.classList.remove('text-6xl', 'text-green-600', 'text-indigo-600');
+                            loveResultElement.classList.add('text-xl', 'font-medium', 'text-red-600', 'leading-relaxed');
+                            percentageSign.classList.add('hidden');
+                             // Name pair: User & Partner
+                            namePairElement.textContent = `${data.calculatedByUsername} & ${savedPartner}`;
+
+                        } else if (isLoyal && savedPercentage === 100) {
+                            // Ishtiak loyalty case
+                            loveResultElement.textContent = savedPercentage; // Display 100
+                            loveResultElement.classList.remove('text-red-600', 'text-indigo-600');
+                            loveResultElement.classList.add('text-green-600');
+                            percentageSign.classList.remove('hidden');
+                            
+                            // Name pair: User & Partner (Loyalty message)
+                            namePairElement.textContent = `${data.calculatedByUsername} & ${savedPartner} (${specialMessage})`;
+                        } else if (isFriendship) {
+                            // Ishtiak friendship case
+                            loveResultElement.textContent = specialMessage;
+                            loveResultElement.classList.remove('text-6xl', 'text-red-600', 'text-green-600');
+                            loveResultElement.classList.add('text-xl', 'font-medium', 'text-indigo-600', 'leading-relaxed');
+                            percentageSign.classList.add('hidden');
+                            
+                            // Name pair: User & Partner
+                            namePairElement.textContent = `${data.calculatedByUsername} & ${savedPartner}`;
+
+                        }
+
+                    } else {
+                        // 2. Standard numeric percentage case (no special message)
+                        loveResultElement.textContent = savedPercentage || '??';
+                        loveResultElement.classList.remove('text-green-600', 'text-indigo-600');
+                        loveResultElement.classList.add('text-red-600');
+
+                        // Update the name display based on the saved data (standard)
+                        if (data.calculatedByUsername && data.calculatedForPartner) {
+                            namePairElement.textContent = `${data.calculatedByUsername} & ${data.calculatedForPartner}`;
+                        } else {
+                             namePairElement.textContent = `You & Your Partner`;
+                        }
+                    }
+
+                    if (timestamp) {
+                        lastUpdateElement.textContent = `Last calculation: ${formatTimestamp(timestamp)}`;
+                    }
+                } else {
+                    lastUpdateElement.textContent = 'Last calculation: Never';
+                    loveResultElement.textContent = '??';
+                    loveResultElement.classList.remove('text-xl', 'font-medium', 'leading-relaxed', 'text-green-600', 'text-indigo-600');
+                    loveResultElement.classList.add('text-6xl', 'text-red-600');
+                    percentageSign.classList.remove('hidden');
+                    namePairElement.textContent = `You & Your Partner`;
+                    partnerNameInput.value = '';
+                }
+            }, (error) => {
+                console.error("Error listening to love data: ", error);
+            });
+        }
+
+        // --- Authentication Logic ---
+
+        function toggleAppView(showMainApp) {
+            document.getElementById('login-panel').classList.toggle('hidden', showMainApp);
+            document.getElementById('main-app').classList.toggle('hidden', !showMainApp);
+        }
+
+        function handleSuccessfulLogin(username) {
+            authorizedUsername = username;
+            document.getElementById('current-user').textContent = username;
+            toggleAppView(true);
+            
+            // Attach event listeners after successful login
+            document.getElementById('calculate-button').addEventListener('click', handleCalculateLove);
+            document.getElementById('refresh-button').addEventListener('click', handleRefresh);
+            
+            // Ensure button is enabled initially for the session
+            const calculateButton = document.getElementById('calculate-button');
+            calculateButton.disabled = false;
+            calculateButton.classList.add('hover:bg-red-700');
+            calculateButton.classList.remove('opacity-50', 'cursor-not-allowed');
+
+            setupLoveDataListener(); // Start listening for data after successful login
+        }
+
+        document.getElementById('login-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const usernameInput = document.getElementById('username').value.trim();
+            const passwordInput = document.getElementById('password').value;
+            const errorElement = document.getElementById('login-error');
+
+            const allowedUsers = ['Ishtiak', 'Arman', 'Nahin', 'Aopy'];
+            const correctPassword = 'IshtiakBoss';
+
+            if (allowedUsers.includes(usernameInput) && passwordInput === correctPassword) {
+                errorElement.classList.add('hidden');
+                handleSuccessfulLogin(usernameInput);
+            } else {
+                errorElement.classList.remove('hidden');
+            }
+        });
+
+        // --- Firebase Initialization ---
+
+        async function initializeFirebase() {
+            try {
+                const app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+
+                // Sign in using custom token or anonymously
+                if (initialAuthToken) {
+                    await signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                onAuthStateChanged(auth, (user) => {
+                    if (user) {
+                        userId = user.uid;
+                        console.log("Firebase initialized. UID:", userId);
+                        // Auth is ready, but we still wait for the hardcoded login to show the app
+                    } else {
+                        userId = null;
+                        console.log("Firebase signed out.");
+                        toggleAppView(false);
+                    }
+                });
+
+            } catch (error) {
+                console.error("Firebase initialization or authentication failed:", error);
+                showMessage("Application failed to initialize. Check the console for details.");
+            }
+        }
+
+        initializeFirebase();
+
+    </script>
+</body>
+</html>
